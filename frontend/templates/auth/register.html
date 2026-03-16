@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card p-5 mt-5 shadow-lg border-0">
+            <h2 class="text-center mb-4">Créer un compte WolofSub</h2>
+
+            <form id="registerForm">
+                <div class="mb-3">
+                    <label for="username" class="form-label">Nom d'utilisateur</label>
+                    <input type="text" class="form-control" id="username" required placeholder="wolof_fan">
+                </div>
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email</label>
+                    <input type="email" class="form-control" id="email" required placeholder="nom@exemple.com">
+                </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">Mot de passe</label>
+                    <input type="password" class="form-control" id="password" required>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success btn-lg">S'inscrire</button>
+                    <hr>
+                    <button type="button" class="btn btn-outline-danger btn-lg shadow-sm" onclick="googleLogin()">
+                        <i class="bi bi-google me-2"></i> S'inscrire avec Google
+                    </button>
+                </div>
+                <p class="text-center mt-3">Déjà un compte ? <a href="/login">Se connecter</a></p>
+                <div id="reg-msg"></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('registerForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('username').value;
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+
+        try {
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, email, password })
+            });
+            const data = await res.json();
+            if (res.status === 201) {
+                alert("Compte créé avec succès ! Connectez-vous maintenant.");
+                window.location.href = '/login';
+            } else {
+                alert(data.msg);
+            }
+        } catch (err) {
+            console.error(err);
+            alert("Erreur serveur lors de l'inscription");
+        }
+    };
+</script>
+{% endblock %}

@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+
+# Flask
+instance/
+.flaskenv
+
+# Databases
+*.db
+*.sqlite
+
+# Uploads
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/srt_files/*
+!backend/srt_files/.gitkeep
+
+# IDEs
+.vscode/
+.idea/

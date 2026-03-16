@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row">
+    <!-- Subscription Card -->
+    <div class="col-md-3">
+        <div class="card p-4 mb-4 gradient-card bg-success text-white">
+            <h5><i class="bi bi-person-badge"></i> Mon Profil</h5>
+            <div id="user-info">
+                <p class="mb-1 fw-bold" id="user-username">Chargement...</p>
+                <p class="small" id="user-email">...</p>
+                <hr>
+                <div class="d-flex justify-content-between">
+                    <span>Plan:</span>
+                    <span class="badge bg-light text-dark fw-bold" id="user-plan">FREE</span>
+                </div>
+                <div class="mt-2">
+                    <small>Vidéos ce mois: <span id="vides-count">0</span>/<span id="vides-max">1</span></small>
+                    <div class="progress mt-1" style="height: 5px;">
+                        <div id="usage-progress" class="progress-bar bg-white" style="width: 0%"></div>
+                    </div>
+                </div>
+                <a href="/upgrade" class="btn btn-sm btn-outline-light mt-4 w-100">Passer au Pro</a>
+            </div>
+        </div>
+
+        <div class="card p-3 shadow-sm border-0">
+            <h6><i class="bi bi-key"></i> Code Licence Pro</h6>
+            <div class="input-group mt-2">
+                <input type="text" class="form-control form-control-sm" id="licenseKey" placeholder="Entrer un code...">
+                <button class="btn btn-sm btn-success" type="button" onclick="redeemLicense()">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video List -->
+    <div class="col-md-9">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="mb-0">Mes Vidéos</h2>
+            <a href="/upload" class="btn btn-success shadow-sm"><i class="bi bi-plus-circle me-1"></i> Uploader une
+                vidéo</a>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-4">Titre</th>
+                                <th>Date</th>
+                                <th>Statut</th>
+                                <th class="text-end pe-4">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="video-table-body">
+                            <tr>
+                                <td colspan="4" class="text-center py-5">
+                                    <div class="spinner-border text-success" role="status"></div>
+                                    <p class="mt-2 mb-0">Recherche de vos trésors vidéo...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function loadDashboard() {
+        // Handle token from URL (Google OAuth Redirect)
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlToken = urlParams.get('token');
+        if (urlToken) {
+            localStorage.setItem('token', urlToken);
+            // Clean up URL
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+
+        const token = localStorage.getItem('token');
+        if (!token) { window.location.href = '/login'; return; }
+
+        try {
+            // Fetch User Data
+            const userRes = await fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } });
+            if (!userRes.ok) { logout(); return; }
+            const userData = await userRes.json();
+
+            document.getElementById('user-username').innerText = userData.username;
+            document.getElementById('user-email').innerText = userData.email;
+            document.getElementById('user-plan').innerText = userData.subscription.plan.toUpperCase();
+            document.getElementById('vides-count').innerText = userData.subscription.videos_processed;
+            document.getElementById('vides-max').innerText = userData.subscription.max_videos;
+
+            const usagePercent = (userData.subscription.videos_processed / userData.subscription.max_videos) * 100;
+            document.getElementById('usage-progress').style.width = usagePercent + '%';
+
+            // Fetch Videos
+            const videoRes = await fetch('/api/videos/', { headers: { 'Authorization': `Bearer ${token}` } });
+            const videos = await videoRes.json();
+
+            const tbody = document.getElementById('video-table-body');
+            tbody.innerHTML = '';
+
+            if (videos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center py-5">Aucune vidéo uploadée pour le moment.</td></tr>';
+                return;
+            }
+
+            videos.forEach(v => {
+                const date = new Date(v.created_at).toLocaleDateString('fr-FR');
+                let statusBadge = `<span class="badge bg-secondary">${v.status}</span>`;
+                if (v.status === 'completed') statusBadge = `<span class="badge bg-success">Terminé</span>`;
+                if (v.status === 'processing') statusBadge = `<span class="badge bg-warning text-dark"><i class="bi bi-cpu spin"></i> Traitement...</span>`;
+                if (v.status === 'error') statusBadge = `<span class="badge bg-danger">Erreur</span>`;
+
+                const actions = v.status === 'completed'
+                    ? `<button class="btn btn-sm btn-outline-success me-1" onclick="previewSub(${v.id})"><i class="bi bi-eye"></i></button>
+                       <button class="btn btn-sm btn-success me-1" onclick="downloadSub(${v.id})"><i class="bi bi-download"></i></button>`
+                    : '';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="ps-4 fw-bold">${v.title}</td>
+                        <td>${date}</td>
+                        <td>${statusBadge}</td>
+                        <td class="text-end pe-4">
+                            ${actions}
+                            <button class="btn btn-sm btn-outline-danger" onclick="deleteVideo(${v.id})"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function redeemLicense() {
+        const key = document.getElementById('licenseKey').value;
+        if (!key) return;
+
+        const token = localStorage.getItem('token');
+        const res = await fetch('/api/billing/redeem', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ license_key: key })
+        });
+        const data = await res.json();
+        alert(data.msg);
+        if (res.ok) window.location.reload();
+    }
+
+    async function deleteVideo(id) {
+        if (!confirm("Supprimer cette vidéo définitivement ?")) return;
+        const token = localStorage.getItem('token');
+        const res = await fetch(`/api/videos/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) loadDashboard();
+    }
+
+    function previewSub(videoId) { alert("Visualisation des sous-titres - Bientôt disponible"); }
+
+    function downloadSub(videoId) {
+        const token = localStorage.getItem('token');
+        // Get subtitle id first - for brevity we call it videoId here but logic should map
+    }
+
+    setInterval(loadDashboard, 10000); // Refresh status every 10s
+    window.onload = loadDashboard;
+</script>
+
+<style>
+    .spin {
+        display: inline-block;
+        animation: rotation 2s infinite linear;
+    }
+
+    @keyframes rotation {
+        from {
+            transform: rotate(0deg);
+        }
+
+        to {
+            transform: rotate(359deg);
+        }
+    }
+</style>
+{% endblock %}

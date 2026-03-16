@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card p-5 mt-5 shadow-lg border-0">
+            <h2 class="text-center mb-4"><i class="bi bi-cloud-arrow-up"></i> Uploader une vidéo</h2>
+
+            <form id="uploadForm">
+                <div class="mb-4">
+                    <label for="title" class="form-label fw-bold">Titre de la vidéo (optionnel)</label>
+                    <input type="text" class="form-control" id="title"
+                        placeholder="Laisse vide pour utiliser le nom du fichier">
+                </div>
+                <div class="mb-4">
+                    <label for="videoFile" class="form-label fw-bold">Fichier vidéo</label>
+                    <input type="file" class="form-control" id="videoFile" accept=".mp4,.mov,.mkv" required>
+                    <div class="form-text mt-2">Formats supportés : <strong>mp4, mov, mkv</strong>. Max 50Mo.</div>
+                </div>
+
+                <div id="upload-status" class="d-none">
+                    <div class="progress mb-3" style="height: 20px;">
+                        <div id="upload-progress"
+                            class="progress-bar progress-bar-striped progress-bar-animated bg-success"
+                            role="progressbar" style="width: 0%">0%</div>
+                    </div>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" id="uploadBtn" class="btn btn-success btn-lg">Démarrer le traitement</button>
+                    <a href="/dashboard" class="btn btn-outline-secondary">Annuler</a>
+                </div>
+            </form>
+        </div>
+
+        <div class="alert alert-info mt-4 rounded-4 shadow-sm border-0 d-flex align-items-center">
+            <i class="bi bi-info-circle-fill me-3 fs-3"></i>
+            <div>
+                <strong>Note :</strong> Le traitement audio peut prendre quelques minutes selon la durée de votre vidéo.
+                Vous serez informé une fois les sous-titres générés.
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('videoFile').addEventListener('change', function (e) {
+        const titleInput = document.getElementById('title');
+        if (this.files[0] && titleInput.value === '') {
+            const filename = this.files[0].name;
+            titleInput.value = filename.split('.').slice(0, -1).join('.').replace(/[_-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        }
+    });
+
+    document.getElementById('uploadForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const token = localStorage.getItem('token');
+        if (!token) { window.location.href = '/login'; return; }
+
+        const title = document.getElementById('title').value;
+        const fileInput = document.getElementById('videoFile');
+        const file = fileInput.files[0];
+
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('title', title);
+        formData.append('video', file);
+
+        document.getElementById('upload-status').classList.remove('d-none');
+        document.getElementById('uploadBtn').disabled = true;
+
+        try {
+            // Manual Fetch with progress simulation (not real fetch progress)
+            // For real progress use XMLHttpRequest
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/videos/upload', true);
+            xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+            xhr.upload.onprogress = function (e) {
+                if (e.lengthComputable) {
+                    const percent = (e.loaded / e.total) * 100;
+                    document.getElementById('upload-progress').style.width = percent + '%';
+                    document.getElementById('upload-progress').innerText = Math.round(percent) + '%';
+                }
+            };
+
+            xhr.onload = function () {
+                if (xhr.status === 201) {
+                    alert("Upload réussi ! La vidéo est en cours de traitement.");
+                    window.location.href = '/dashboard';
+                } else {
+                    const data = JSON.parse(xhr.responseText);
+                    alert("Erreur: " + data.msg);
+                    document.getElementById('uploadBtn').disabled = false;
+                    document.getElementById('upload-status').classList.add('d-none');
+                }
+            };
+
+            xhr.send(formData);
+
+        } catch (err) {
+            console.error(err);
+            alert("Erreur serveur lors de l'upload");
+            document.getElementById('uploadBtn').disabled = false;
+            document.getElementById('upload-status').classList.add('d-none');
+        }
+    };
+</script>
+{% endblock %}

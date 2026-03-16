@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row">
+    <!-- Stats Cards -->
+    <div class="col-md-3 mb-4">
+        <div class="card p-4 text-center border-0 shadow-sm">
+            <h6 class="text-muted"><i class="bi bi-people"></i> Utilisateurs</h6>
+            <h2 id="stats-users">0</h2>
+        </div>
+    </div>
+    <div class="col-md-3 mb-4">
+        <div class="card p-4 text-center border-0 shadow-sm">
+            <h6 class="text-muted"><i class="bi bi-play-circle"></i> Vidéos</h6>
+            <h2 id="stats-videos">0</h2>
+        </div>
+    </div>
+    <div class="col-md-3 mb-4">
+        <div class="card p-4 text-center border-0 shadow-sm bg-success text-white">
+            <h6><i class="bi bi-check-circle"></i> Complétés</h6>
+            <h2 id="stats-completed">0</h2>
+        </div>
+    </div>
+    <div class="col-md-3 mb-4">
+        <div class="card p-4 text-center border-0 shadow-sm">
+            <h6 class="text-muted"><i class="bi bi-activity"></i> Actifs</h6>
+            <h2 id="stats-active">0</h2>
+        </div>
+    </div>
+
+    <!-- User Management Table -->
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0">Gestion des Utilisateurs</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-4">Username</th>
+                                <th>Plan</th>
+                                <th>Email</th>
+                                <th class="text-end pe-4">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="user-table-body">
+                            <tr>
+                                <td colspan="4" class="text-center py-5">Chargement...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generate Licenses -->
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0 mb-4 h-100">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0">Générer des Licences SaaS</h5>
+            </div>
+            <div class="card-body">
+                <form id="licenseGenForm">
+                    <div class="mb-3">
+                        <label class="form-label">Plan</label>
+                        <select class="form-select" id="licensePlan">
+                            <option value="pro">Pro (10 vid/mois)</option>
+                            <option value="premium">Premium (50 vid/mois)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nombre de clés</label>
+                        <input type="number" class="form-control" id="licenseCount" value="1" min="1" max="10">
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-success"><i class="bi bi-plus-lg"></i> Générer</button>
+                    </div>
+                </form>
+
+                <div id="generated-keys" class="mt-4 p-3 bg-light rounded d-none">
+                    <h6 class="small fw-bold">Clés Générées :</h6>
+                    <ul class="list-unstyled mb-0" id="keysList"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function initAdmin() {
+        const token = localStorage.getItem('token');
+        if (!token) { window.location.href = '/login'; return; }
+
+        try {
+            // Stats
+            const statsRes = await fetch('/api/admin/stats', { headers: { 'Authorization': `Bearer ${token}` } });
+            const stats = await statsRes.json();
+            document.getElementById('stats-users').innerText = stats.total_users;
+            document.getElementById('stats-videos').innerText = stats.total_videos;
+            document.getElementById('stats-completed').innerText = stats.total_completed;
+            document.getElementById('stats-active').innerText = stats.active_users;
+
+            // Users
+            const userRes = await fetch('/api/admin/users', { headers: { 'Authorization': `Bearer ${token}` } });
+            const users = await userRes.json();
+            const tbody = document.getElementById('user-table-body');
+            tbody.innerHTML = '';
+            users.forEach(u => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="ps-4 fw-bold text-success">${u.username}</td>
+                        <td><span class="badge ${u.plan === 'free' ? 'bg-secondary' : 'bg-success'}">${u.plan}</span></td>
+                        <td>${u.email}</td>
+                        <td class="text-end pe-4">
+                            <button class="btn btn-sm btn-outline-dark me-1" onclick="editUser(${u.id})"><i class="bi bi-pencil-square"></i></button>
+                            ${u.role !== 'admin' ? `<button class="btn btn-sm btn-outline-danger" onclick="suspendUser(${u.id})"><i class="bi bi-slash-circle"></i></button>` : ''}
+                        </td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            console.error(err);
+            alert("Erreur d'accès admin. Vérifiez vos permissions.");
+            window.location.href = '/dashboard';
+        }
+    }
+
+    document.getElementById('licenseGenForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const plan = document.getElementById('licensePlan').value;
+        const count = document.getElementById('licenseCount').value;
+        const token = localStorage.getItem('token');
+
+        const res = await fetch('/api/admin/licenses/generate', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ plan, count })
+        });
+        const data = await res.json();
+
+        const list = document.getElementById('keysList');
+        list.innerHTML = '';
+        data.keys.forEach(k => {
+            list.innerHTML += `<li class="small text-monospace bg-white p-1 mb-1 border rounded shadow-sm">${k}</li>`;
+        });
+        document.getElementById('generated-keys').classList.remove('d-none');
+    }
+
+    function editUser(id) { alert("Modifier l'abonnement de l'utilisateur " + id); }
+    function suspendUser(id) { alert("Suspendre l'utilisateur " + id); }
+
+    window.onload = initAdmin;
+</script>
+{% endblock %}

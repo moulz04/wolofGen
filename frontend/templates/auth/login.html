@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card p-5 mt-5 shadow-lg border-0">
+            <h2 class="text-center mb-4">Connexion à WolofSub</h2>
+
+            <form id="loginForm">
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email</label>
+                    <input type="email" class="form-control" id="email" required placeholder="nom@exemple.com">
+                </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">Mot de passe</label>
+                    <input type="password" class="form-control" id="password" required>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success btn-lg">Se connecter</button>
+                    <hr>
+                    <button type="button" class="btn btn-outline-danger btn-lg shadow-sm" onclick="googleLogin()">
+                        <i class="bi bi-google me-2"></i> Continuer avec Google
+                    </button>
+                </div>
+                <p class="text-center mt-3">Pas de compte ? <a href="/register">S'inscrire</a></p>
+                <p class="text-center mt-1"><a href="/reset-password" class="text-muted small">Mot de passe oublié ?</a>
+                </p>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('loginForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                localStorage.setItem('token', data.access_token);
+                localStorage.setItem('user', JSON.stringify(data.user));
+                window.location.href = '/dashboard';
+            } else {
+                alert(data.msg);
+            }
+        } catch (err) {
+            console.error(err);
+            alert("Erreur de connexion au serveur");
+        }
+    };
+
+    async function googleLogin() {
+        try {
+            const res = await fetch('/api/auth/google-login');
+            const data = await res.json();
+            if (data.auth_url) {
+                window.location.href = data.auth_url;
+            } else {
+                alert("Erreur: URL d'authentification Google introuvable");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("Erreur de connexion lors de l'authentification Google");
+        }
+    }
+</script>
+{% endblock %}
